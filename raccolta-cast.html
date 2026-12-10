@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raccolta differenziata</title>
+<style>
+:root{
+  --bg:#f3f5f3; --panel:#ffffff; --ink:#1b2420; --muted:#6f7a74; --line:#dbe1dc;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141917; --panel:#1d2320; --ink:#e7ece9; --muted:#8a958f; --line:#2c3531;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141917; --panel:#1d2320; --ink:#e7ece9; --muted:#8a958f; --line:#2c3531;
+}
+:root[data-theme="light"]{ color-scheme: light; }
+:root[data-theme="dark"]{ color-scheme: dark; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:12px; overflow-y:auto;
+}
+h1{font-size:1.15rem;margin:0 0 12px;font-weight:650}
+.domani{border-radius:14px;padding:18px 16px;margin-bottom:10px}
+.domani .quando{font-size:.95rem;opacity:.9}
+.domani .nome{font-size:clamp(1.7rem,8vw,2.6rem);font-weight:750;line-height:1.1;margin:6px 0 8px;overflow-wrap:anywhere}
+.domani .nota{font-size:.95rem;opacity:.9}
+.domani.vuoto{background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+.domani.vuoto .quando,.domani.vuoto .nota{color:var(--muted);opacity:1}
+.oggi{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.oggi .t{color:var(--muted)}
+.chip{display:inline-block;border-radius:999px;padding:4px 12px;font-size:.9rem;font-weight:600;white-space:nowrap}
+.sezione{font-size:.95rem;color:var(--muted);margin:0 0 6px}
+.lista{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.lista li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}
+.lista li:first-child{border-top:0}
+.lista .giorno{min-width:0}
+.lista .rel{color:var(--muted);font-size:.85rem}
+.avviso{margin:10px 2px 0;color:var(--muted);font-size:.9rem}
+.piede{margin:14px 2px 0;color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<h1>Raccolta differenziata</h1>
+<main id="app"></main>
+
+<script>
+/* Calendario 2026, Monteodorisio (Ecolan).
+   Codici: O organico + pannolini, U organico, P plastica e metalli,
+   V vetro, C carta, I indifferenziato.
+   I giorni senza voce sono giorni senza ritiro (festivi compresi).
+   Per l'anno nuovo: aggiungi le nuove date qui sotto e aggiorna FINE_CALENDARIO. */
+const FINE_CALENDARIO = '2026-12-31';
+const DATI = {
+  "2026-01-02":"P", "2026-01-03":"O", "2026-01-05":"O", "2026-01-07":"V", "2026-01-09":"P", "2026-01-10":"O", "2026-01-12":"I", "2026-01-13":"O", "2026-01-14":"C", "2026-01-16":"P", "2026-01-17":"O", "2026-01-20":"O", "2026-01-21":"V", "2026-01-23":"P", "2026-01-24":"O", "2026-01-26":"I", "2026-01-27":"O", "2026-01-28":"C", "2026-01-30":"P", "2026-01-31":"O",
+  "2026-02-03":"O", "2026-02-04":"V", "2026-02-06":"P", "2026-02-07":"O", "2026-02-09":"I", "2026-02-10":"O", "2026-02-11":"C", "2026-02-13":"P", "2026-02-14":"O", "2026-02-17":"O", "2026-02-18":"V", "2026-02-20":"P", "2026-02-21":"O", "2026-02-23":"I", "2026-02-24":"O", "2026-02-25":"C", "2026-02-27":"P", "2026-02-28":"O",
+  "2026-03-03":"O", "2026-03-04":"V", "2026-03-06":"P", "2026-03-07":"O", "2026-03-09":"I", "2026-03-10":"O", "2026-03-11":"C", "2026-03-13":"P", "2026-03-14":"O", "2026-03-17":"O", "2026-03-18":"V", "2026-03-20":"P", "2026-03-21":"O", "2026-03-23":"I", "2026-03-24":"O", "2026-03-25":"C", "2026-03-27":"P", "2026-03-28":"O", "2026-03-31":"O",
+  "2026-04-01":"V", "2026-04-03":"P", "2026-04-04":"O", "2026-04-07":"O", "2026-04-08":"C", "2026-04-09":"I", "2026-04-10":"P", "2026-04-11":"O", "2026-04-14":"O", "2026-04-15":"V", "2026-04-17":"P", "2026-04-18":"O", "2026-04-20":"I", "2026-04-21":"O", "2026-04-22":"C", "2026-04-23":"P", "2026-04-24":"O", "2026-04-28":"O", "2026-04-29":"V", "2026-04-30":"P",
+  "2026-05-02":"O", "2026-05-04":"I", "2026-05-05":"O", "2026-05-06":"C", "2026-05-08":"P", "2026-05-09":"O", "2026-05-12":"O", "2026-05-13":"V", "2026-05-15":"P", "2026-05-16":"O", "2026-05-18":"I", "2026-05-19":"O", "2026-05-20":"C", "2026-05-22":"P", "2026-05-23":"O", "2026-05-26":"O", "2026-05-27":"V", "2026-05-29":"P", "2026-05-30":"O",
+  "2026-06-01":"I", "2026-06-03":"O", "2026-06-04":"C", "2026-06-05":"P", "2026-06-06":"O", "2026-06-09":"O", "2026-06-10":"V", "2026-06-12":"P", "2026-06-13":"O", "2026-06-15":"I", "2026-06-16":"O", "2026-06-17":"C", "2026-06-18":"U", "2026-06-19":"P", "2026-06-20":"O", "2026-06-22":"I", "2026-06-23":"O", "2026-06-24":"V", "2026-06-25":"U", "2026-06-26":"P", "2026-06-27":"O", "2026-06-29":"I", "2026-06-30":"O",
+  "2026-07-01":"C", "2026-07-02":"U", "2026-07-03":"P", "2026-07-04":"O", "2026-07-06":"I", "2026-07-07":"O", "2026-07-08":"V", "2026-07-09":"U", "2026-07-10":"P", "2026-07-11":"O", "2026-07-13":"I", "2026-07-14":"O", "2026-07-15":"C", "2026-07-16":"U", "2026-07-17":"P", "2026-07-18":"O", "2026-07-20":"I", "2026-07-21":"O", "2026-07-22":"V", "2026-07-23":"U", "2026-07-24":"P", "2026-07-25":"O", "2026-07-27":"I", "2026-07-28":"O", "2026-07-29":"C", "2026-07-30":"U", "2026-07-31":"P",
+  "2026-08-01":"O", "2026-08-03":"I", "2026-08-04":"O", "2026-08-05":"V", "2026-08-06":"U", "2026-08-07":"P", "2026-08-08":"O", "2026-08-10":"I", "2026-08-11":"O", "2026-08-12":"C", "2026-08-13":"P", "2026-08-14":"O", "2026-08-17":"I", "2026-08-18":"O", "2026-08-19":"V", "2026-08-20":"U", "2026-08-21":"P", "2026-08-22":"O", "2026-08-24":"I", "2026-08-25":"O", "2026-08-26":"C", "2026-08-27":"U", "2026-08-28":"P", "2026-08-29":"O", "2026-08-31":"I",
+  "2026-09-01":"O", "2026-09-02":"V", "2026-09-03":"U", "2026-09-04":"P", "2026-09-05":"O", "2026-09-07":"I", "2026-09-08":"O", "2026-09-09":"C", "2026-09-10":"U", "2026-09-11":"P", "2026-09-12":"O", "2026-09-14":"I", "2026-09-15":"O", "2026-09-16":"V", "2026-09-18":"P", "2026-09-19":"O", "2026-09-21":"I", "2026-09-22":"O", "2026-09-23":"C", "2026-09-25":"P", "2026-09-26":"O", "2026-09-29":"O", "2026-09-30":"V",
+  "2026-10-02":"P", "2026-10-03":"O", "2026-10-05":"I", "2026-10-06":"O", "2026-10-07":"C", "2026-10-09":"P", "2026-10-10":"O", "2026-10-13":"O", "2026-10-14":"V", "2026-10-16":"P", "2026-10-17":"O", "2026-10-19":"I", "2026-10-20":"O", "2026-10-21":"C", "2026-10-23":"P", "2026-10-24":"O", "2026-10-27":"O", "2026-10-28":"V", "2026-10-30":"P", "2026-10-31":"O",
+  "2026-11-02":"I", "2026-11-03":"O", "2026-11-04":"C", "2026-11-06":"P", "2026-11-07":"O", "2026-11-10":"O", "2026-11-11":"V", "2026-11-13":"P", "2026-11-14":"O", "2026-11-16":"I", "2026-11-17":"O", "2026-11-18":"C", "2026-11-20":"P", "2026-11-21":"O", "2026-11-24":"O", "2026-11-25":"V", "2026-11-27":"P", "2026-11-28":"O", "2026-11-30":"I",
+  "2026-12-01":"O", "2026-12-02":"C", "2026-12-04":"P", "2026-12-05":"O", "2026-12-07":"O", "2026-12-09":"V", "2026-12-11":"P", "2026-12-12":"O", "2026-12-14":"I", "2026-12-15":"O", "2026-12-16":"C", "2026-12-18":"P", "2026-12-19":"O", "2026-12-22":"O", "2026-12-23":"V", "2026-12-24":"P", "2026-12-26":"O", "2026-12-28":"I", "2026-12-29":"O", "2026-12-30":"C", "2026-12-31":"P"
+};
+
+const TIPI = {
+  O:{nome:'Organico + pannolini', colore:'#6b4226', testo:'#ffffff'},
+  U:{nome:'Organico',             colore:'#6b4226', testo:'#ffffff'},
+  P:{nome:'Plastica e metalli',   colore:'#f2a31b', testo:'#1d1405'},
+  V:{nome:'Vetro',                colore:'#1f7a4a', testo:'#ffffff'},
+  C:{nome:'Carta',                colore:'#2b4396', testo:'#ffffff'},
+  I:{nome:'Indifferenziato',      colore:'#4b5258', testo:'#ffffff'}
+};
+const GIORNI = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
+const MESI = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const MESI_BREVI = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+
+/* ?tema=chiaro oppure ?tema=scuro forza il tema; senza parametro segue il dispositivo */
+try{
+  const t = new URLSearchParams(location.search).get('tema');
+  if(t === 'chiaro') document.documentElement.dataset.theme = 'light';
+  if(t === 'scuro') document.documentElement.dataset.theme = 'dark';
+}catch(e){}
+
+const app = document.getElementById('app');
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text != null) e.textContent = text;
+  return e;
+}
+function chiave(d){
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function piuGiorni(d, n){ return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function stato(d){
+  const k = chiave(d);
+  if(k > FINE_CALENDARIO) return {fuori:true};
+  return {tipo: DATI[k] || null};
+}
+function chip(tipo){
+  const t = TIPI[tipo];
+  const c = el('span', 'chip', t.nome);
+  c.style.background = t.colore;
+  c.style.color = t.testo;
+  return c;
+}
+
+function render(){
+  const adesso = new Date();
+  const oggi = new Date(adesso.getFullYear(), adesso.getMonth(), adesso.getDate());
+  const domani = piuGiorni(oggi, 1);
+  app.replaceChildren();
+
+  /* Domani: cosa esporre stasera */
+  const sd = stato(domani);
+  const dataDomani = 'Domani, ' + GIORNI[domani.getDay()] + ' ' + domani.getDate() + ' ' + MESI[domani.getMonth()];
+  const box = el('section', 'domani');
+  if(sd.fuori){
+    box.classList.add('vuoto');
+    box.append(el('div', 'quando', dataDomani));
+    box.append(el('div', 'nome', 'Calendario non caricato'));
+    box.append(el('div', 'nota', 'Mancano le date dopo il 31 dicembre 2026.'));
+  } else if(sd.tipo){
+    const t = TIPI[sd.tipo];
+    box.style.background = t.colore;
+    box.style.color = t.testo;
+    box.append(el('div', 'quando', 'Stasera, dopo le 21:00, esponi'));
+    box.append(el('div', 'nome', t.nome));
+    box.append(el('div', 'nota', dataDomani));
+  } else {
+    box.classList.add('vuoto');
+    box.append(el('div', 'quando', dataDomani));
+    box.append(el('div', 'nome', 'Nessun ritiro'));
+    box.append(el('div', 'nota', 'Stasera non c\u2019\u00e8 nulla da esporre.'));
+  }
+  app.append(box);
+
+  /* Oggi */
+  const so = stato(oggi);
+  const riga = el('div', 'oggi');
+  riga.append(el('span', 't', 'Oggi'));
+  if(so.fuori) riga.append(el('span', 't', 'calendario non caricato'));
+  else if(so.tipo) riga.append(chip(so.tipo));
+  else riga.append(el('span', 't', 'nessun ritiro'));
+  app.append(riga);
+
+  /* Prossimi ritiri dopo domani */
+  const prossimi = [];
+  let oltreFine = false;
+  for(let n = 2; n <= 14 && prossimi.length < 5; n++){
+    const d = piuGiorni(oggi, n);
+    const s = stato(d);
+    if(s.fuori){ oltreFine = true; break; }
+    if(s.tipo) prossimi.push({d, n, tipo: s.tipo});
+  }
+  if(prossimi.length){
+    app.append(el('p', 'sezione', 'Nei prossimi giorni'));
+    const ul = el('ul', 'lista');
+    prossimi.forEach(p => {
+      const li = el('li');
+      const g = el('div', 'giorno');
+      g.append(el('div', null, GIORNI[p.d.getDay()] + ' ' + p.d.getDate() + ' ' + MESI_BREVI[p.d.getMonth()]));
+      if(p.n === 2) g.append(el('div', 'rel', 'dopodomani'));
+      li.append(g, chip(p.tipo));
+      ul.append(li);
+    });
+    app.append(ul);
+  }
+  if(oltreFine){
+    app.append(el('p', 'avviso', 'Dopo il 31 dicembre 2026 il calendario non \u00e8 ancora caricato.'));
+  }
+  app.append(el('p', 'piede', 'Si espone dopo le 21:00 della sera prima. Ecolan: 800 020 229.'));
+}
+
+render();
+setInterval(render, 60000);
+</script>
+</body>
+</html>
