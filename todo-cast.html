@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Da fare</title>
+<style>
+:root{
+  --bg:#f3f5f3; --panel:#ffffff; --ink:#1b2420; --muted:#78837d; --line:#dbe1dc;
+  --accent:#1f7a5c; --accent-ink:#ffffff; --danger:#b3392f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141917; --panel:#1d2320; --ink:#e7ece9; --muted:#8a958f; --line:#2c3531;
+    --accent:#4cc39a; --accent-ink:#0c1a14; --danger:#e47d72;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:12px; overflow-y:auto;
+}
+.bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar h1{font-size:1.15rem;margin:0;font-weight:650}
+button{font:inherit;cursor:pointer}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:40px}
+.ghost:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;align-items:start}
+.cat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px}
+.cat-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.cat-head h2{font-size:1.05rem;margin:0;flex:1;font-weight:650}
+.count{min-width:26px;text-align:center;font-size:.85rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.name-in{flex:1;min-width:0;font:inherit;font-weight:650;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.items{list-style:none;margin:0;padding:0}
+.item{display:flex;align-items:center;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item label{flex:1;display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;min-width:0}
+.item input[type=checkbox]{width:26px;height:26px;flex:none;accent-color:var(--accent)}
+.txt{overflow-wrap:anywhere}
+.item.done .txt{color:var(--muted);text-decoration:line-through}
+.x{background:none;border:0;color:var(--danger);font-size:1.5rem;line-height:1;width:44px;height:44px}
+.add{display:flex;gap:8px;margin-top:8px}
+.add input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.add button{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:0 14px;font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tools .ghost{font-size:.9rem;min-height:36px;padding:6px 10px}
+.tools .danger{color:var(--danger);border-color:var(--danger)}
+.newcat{grid-column:1/-1}
+.empty{color:var(--muted);padding:10px 0 4px;font-size:.95rem}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Da fare</h1>
+  <button class="ghost" id="editBtn" type="button">Modifica</button>
+</div>
+<main id="board"></main>
+
+<script>
+const KEY = 'todo-cast-v1';
+const DEFAULT = [
+  {id:'c1', name:'Casa', items:[]},
+  {id:'c2', name:'Spesa', items:[]},
+  {id:'c3', name:'Lavori', items:[]},
+  {id:'c4', name:'Altro', items:[]}
+];
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){ const p = JSON.parse(raw); if(Array.isArray(p)) return p; }
+  }catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULT));
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(cats)); }catch(e){} }
+
+let cats = load();
+let edit = false;
+let armed = null;      // categoria pronta per essere eliminata (secondo tocco)
+let focusId = null;    // categoria il cui campo "Aggiungi" torna in focus
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text != null) e.textContent = text;
+  return e;
+}
+
+function render(){
+  const root = document.getElementById('board');
+  root.replaceChildren();
+  document.getElementById('editBtn').textContent = edit ? 'Fine' : 'Modifica';
+
+  cats.forEach(c => {
+    const sec = el('section', 'cat');
+
+    const head = el('header', 'cat-head');
+    if(edit){
+      const nm = el('input', 'name-in');
+      nm.value = c.name;
+      nm.setAttribute('aria-label', 'Nome categoria');
+      nm.addEventListener('change', () => { c.name = nm.value.trim() || c.name; save(); render(); });
+      head.append(nm);
+    } else {
+      head.append(el('h2', null, c.name));
+    }
+    head.append(el('span', 'count', String(c.items.filter(i => !i.d).length)));
+    sec.append(head);
+
+    const ul = el('ul', 'items');
+    c.items.slice().sort((a, b) => a.d - b.d).forEach(i => {
+      const li = el('li', 'item' + (i.d ? ' done' : ''));
+      const lab = el('label');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.checked = i.d;
+      cb.addEventListener('change', () => { i.d = cb.checked; save(); render(); });
+      lab.append(cb, el('span', 'txt', i.t));
+      li.append(lab);
+      if(edit){
+        const x = el('button', 'x', '×');
+        x.type = 'button';
+        x.setAttribute('aria-label', 'Elimina voce');
+        x.addEventListener('click', () => { c.items = c.items.filter(z => z !== i); save(); render(); });
+        li.append(x);
+      }
+      ul.append(li);
+    });
+    sec.append(ul);
+    if(!c.items.length) sec.append(el('div', 'empty', 'Nessuna voce. Aggiungine una qui sotto.'));
+
+    const form = el('form', 'add');
+    const inp = el('input');
+    inp.placeholder = 'Aggiungi voce';
+    inp.setAttribute('aria-label', 'Nuova voce in ' + c.name);
+    const btn = el('button', null, 'Aggiungi');
+    btn.type = 'submit';
+    form.append(inp, btn);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const t = inp.value.trim();
+      if(!t) return;
+      c.items.push({id: uid(), t, d: false});
+      focusId = c.id;
+      save(); render();
+    });
+    sec.append(form);
+    if(focusId === c.id){ setTimeout(() => inp.focus(), 0); focusId = null; }
+
+    if(edit){
+      const tools = el('div', 'tools');
+      if(c.items.some(i => i.d)){
+        const clr = el('button', 'ghost', 'Svuota completate');
+        clr.type = 'button';
+        clr.addEventListener('click', () => { c.items = c.items.filter(i => !i.d); save(); render(); });
+        tools.append(clr);
+      }
+      const del = el('button', 'ghost danger', armed === c.id ? 'Tocca di nuovo per eliminare' : 'Elimina categoria');
+      del.type = 'button';
+      del.addEventListener('click', () => {
+        if(armed === c.id){
+          cats = cats.filter(z => z !== c); armed = null; save(); render();
+        } else {
+          armed = c.id; render();
+          setTimeout(() => { if(armed === c.id){ armed = null; render(); } }, 3000);
+        }
+      });
+      tools.append(del);
+      sec.append(tools);
+    }
+    root.append(sec);
+  });
+
+  if(edit){
+    const sec = el('section', 'cat newcat');
+    const form = el('form', 'add');
+    const inp = el('input');
+    inp.placeholder = 'Nome della nuova categoria';
+    inp.setAttribute('aria-label', 'Nome nuova categoria');
+    const btn = el('button', null, 'Crea categoria');
+    btn.type = 'submit';
+    form.append(inp, btn);
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const n = inp.value.trim();
+      if(!n) return;
+      cats.push({id: uid(), name: n, items: []});
+      save(); render();
+    });
+    sec.append(form);
+    root.append(sec);
+  }
+}
+
+document.getElementById('editBtn').addEventListener('click', () => { edit = !edit; armed = null; render(); });
+render();
+</script>
+</body>
+</html>
